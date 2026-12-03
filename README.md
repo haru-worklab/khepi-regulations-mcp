@@ -1,34 +1,62 @@
-# 한국건강증진개발원 기관 규정 검색 MCP
+# 기관 규정 검색 MCP
 
-기관 규정, 규칙, 지침에서 조문과 표·서식을 찾는 1인용 로컬 MCP 서버다. 서버 이름은 `khepi-regulations`이다. 자료는 비공개 SQLite에 등록하고, 원본은 담당자 기기에 보관된 한글 파일을 읽는다. 초기 자료를 등록한 뒤에는 이 프로젝트와 비공개 데이터 폴더, 해당 원본만 있으면 실행할 수 있다.
+업무 중 “변경 신청에는 어떤 서식을 써야 하나?”라는 질문이 생겼을 때, 담당자가 등록한 한글 규정에서 **관련 조문과 그 조문이 가리키는 서식**을 함께 찾는 로컬 검색 도구입니다. 모델 컨텍스트 프로토콜(MCP)을 지원하는 업무용 AI에서 호출하거나 터미널에서 직접 사용할 수 있습니다.
 
-## 이 Mac에서 바로 검색
+저장소에는 서버 코드와 합성 시험자료가 들어 있습니다. 실제 검색 범위는 사용자가 자기 기기에 등록한 원문·색인과 열람 목록으로 정합니다. 이 프로젝트는 규정 원문을 온라인으로 제공하거나 기관의 공식 해석을 발행하는 서비스가 아닙니다.
 
-다음 명령은 외부 AI를 호출하지 않고 로컬 MCP 클라이언트로 검색한다. 터미널에서 결과 번호를 선택하면 조문 전체, 함께 볼 근거와 원본 내려받기 링크가 표시된다. 링크는 검색 세션을 열어 두고 사용한다.
+## 자료 없이 먼저 실행해 보기
+
+macOS 또는 Linux에서 Node.js 22.13 이상, npm, Python 3를 준비하고 내려받은 저장소 폴더에서 실행합니다.
 
 ```sh
-cd '/Users/haru/Projects/업무자료_개발도구/khepi-regulations-mcp'
-/Users/haru/.nvm/versions/node/v24.18.0/bin/node query.mjs '내부연구의 연구책임자를 바꾸려면 어느 서식을 써야 하나요?'
+npm ci
+npm test
 ```
 
-초기 자료는 2026-10-01 수신분 61건이다. 이 Mac의 기본 열람 목록은 **연구관리규정, 위임전결규정, 2025년 예산편성 및 집행지침**이다. 예산은 질문에 `기관공통`, `R&D`, `정책연구` 중 하나를 지정하면 해당 범위와 공통 절차를 찾는다.
+테스트는 임시 폴더에 가상 규정과 개정본을 만들어 실제 MCP 서버에 질문합니다. 조문에서 같은 판본의 서식을 찾는 경우, 개정 전 날짜의 근거를 찾는 경우, 열람 권한을 회수한 뒤 기존 원문 링크가 차단되는 경우를 확인할 수 있습니다. 개인 규정을 준비하기 전에도 이 경로를 실행할 수 있습니다.
 
-## MCP 클라이언트에서 연결
+## 검색 결과를 읽는 방법
 
-승인된 클라이언트의 로컬 stdio 서버 설정에 아래 값을 넣는다. 클라이언트가 외부 모델을 사용하면 도구의 인용문도 해당 모델로 전달될 수 있다. 내부자료 처리 범위에 맞는 호스트를 선택한다.
+1. 질문에 업무 내용과 아는 규정명을 적습니다. 예산 질문은 기관공통, R&D, 정책연구 중 해당하는 범위를 함께 적습니다.
+2. 검색 결과에서 규정명, 판본, 조문명과 짧은 인용을 확인합니다. 본문을 열면 같은 판본에 연결된 서식과 검수된 표의 행·열을 볼 수 있습니다.
+3. 금액, 단위, 예외 조건은 원문 링크에서 대조합니다. 이 링크는 서버가 실행 중인 기기에서 해당 세션 동안 사용할 수 있습니다. 시행일이 비어 있거나 후속 개정 여부를 확인하지 못한 경우에는 해당 날짜의 효력 판단을 유보합니다.
+
+## 자기 자료로 검색하기
+
+담당자가 열람할 수 있는 HWP 또는 HWPX 원문과 그 원문에서 검수한 전체 색인 JSON을 준비합니다. 아래 경로를 실제 위치로 바꿉니다. 데이터 폴더는 저장소 밖에 둡니다.
+
+```sh
+export KHEPI_REGULATIONS_DATA="$HOME/.local/share/khepi-regulations-mcp"
+node import.mjs "/path/to/index.json" "/path/to/originals" "$KHEPI_REGULATIONS_DATA"
+```
+
+전체 색인은 `corpus_id`(값은 `internal_regulations`), `version`, 문서 배열 `documents`, 근거 배열 `passages`로 구성합니다. [합성 자료 등록 예시](test/store.test.mjs)의 `material`과 `ingest`에서 실제로 동작하는 최소 필드를 확인할 수 있습니다. 등록 명령이 출력한 규정 ID 가운데 열람할 ID를 골라 데이터 폴더의 `access.json`에 저장합니다.
+
+```json
+{"allowed_regulations":["등록 명령이 출력한 규정 ID"]}
+```
+
+```sh
+node query.mjs '변경 신청에 필요한 서식은 무엇인가요?'
+```
+
+터미널 검색은 외부 AI를 호출하지 않습니다. MCP를 외부 모델이 연결된 클라이언트에서 사용하면 검색된 문구가 그 모델의 입력에 포함될 수 있습니다.
+
+## MCP 클라이언트 연결
+
+서버 이름은 `khepi-regulations`, 전송 방식은 `stdio`입니다. JSON 설정을 받는 클라이언트에서는 아래 경로를 각각 `node -p process.execPath`의 출력, 이 저장소의 `start.mjs` 절대경로, 앞에서 지정한 데이터 폴더의 절대경로로 바꿉니다.
 
 ```json
 {
   "mcpServers": {
     "khepi-regulations": {
-      "command": "/Users/haru/.nvm/versions/node/v24.18.0/bin/node",
-      "args": ["/Users/haru/Projects/업무자료_개발도구/khepi-regulations-mcp/start.mjs"]
+      "command": "/absolute/path/to/node",
+      "args": ["/absolute/path/to/khepi-regulations-mcp/start.mjs"],
+      "env": {"KHEPI_REGULATIONS_DATA": "/absolute/path/to/private-data"}
     }
   }
 }
 ```
-
-다른 기기에서는 Node 22.13 이상을 설치하고 프로젝트에서 `npm ci`를 실행한다. 예시의 두 절대경로를 해당 기기의 경로로 바꾼다. macOS 기본 데이터 위치는 `~/Library/Application Support/khepi-regulations-mcp`이다. 다른 위치는 `KHEPI_REGULATIONS_DATA` 환경변수에 절대경로로 지정한다.
 
 | 도구 | 입력 | 확인할 수 있는 결과 |
 |---|---|---|
@@ -39,16 +67,7 @@ cd '/Users/haru/Projects/업무자료_개발도구/khepi-regulations-mcp'
 
 검색 결과의 `needs_clarification`은 전결 업무나 예산 사업 등 추가 조건이 필요한 경우다. `date_unverified`는 보유 판본의 내용은 찾아도 질문한 날짜의 효력까지 확인하기 어려운 경우다. `requires_original_review`인 항목의 금액·결재권자는 원본 표의 단위·열 제목과 예외를 확인한다. `out_of_scope`는 사업지침이나 미보유 예산연도처럼 자료 범위가 다른 경우, `no_evidence`는 허용된 수록 자료에서 근거를 찾지 못한 경우다.
 
-## 비공개 자료 등록과 개정
-
-자료를 관리하는 로컬 계정에서 실행한다. 초기 등록은 검수한 전체 색인 JSON과 원본 폴더가 필요하다. 아래 예시는 이 Mac의 초기 자료 경로다. 명령은 색인을 검사하고 원문 해시가 일치하는 파일과 연결한다. 성공하면 규정 ID와 판본 ID를 출력한다.
-
-```sh
-export KHEPI_REGULATIONS_DATA="$HOME/Library/Application Support/khepi-regulations-mcp"
-node import.mjs '../모바일헬스케어_지침검색_Vercel/data/regulations.json' \
-  "$HOME/Documents/업무자료/00_공통참고/원내규정/source/메일수신_2026-10-01/압축해제" \
-  "$KHEPI_REGULATIONS_DATA"
-```
+## 자료 관리와 개정
 
 데이터 디렉터리는 현재 사용자 소유이고 권한은 `0700`이어야 한다. 그 안의 `access.json`에 담당자가 선택한 규정 ID를 저장한다. 빈 목록은 `{"allowed_regulations":[]}`이다. 목록이 없거나 잘못되면 도구에서 열람할 수 있는 문서는 0건이다. 목록을 바꾸면 다음 도구 호출과 기존 원문 링크의 다음 열람에 반영된다. 내려받은 파일은 해당 기기의 파일 접근권한을 따른다.
 
@@ -69,14 +88,3 @@ node import.mjs --activate "$KHEPI_REGULATIONS_DATA" '<복구할 자료 묶음�
 기존 규정의 제목과 원천 문서 ID가 함께 바뀌면 `{"새 원천 문서 ID":"기존 규정 ID"}` 형식의 대응 파일을 마지막 인자로 전달한다. 시행일은 확인한 경우에만 `effective_on`과 `effective_on_basis`로 기록한다. 대체 관계는 `supersedes_sha256`와 `supersedes_basis`, 폐지는 `repealed_on`과 `repeal_basis`에 기록한다. 구판 원문은 고유 파일명이나 판본별 폴더에 보존한다. 같은 파일을 덮어쓰면 구판 다운로드가 해시 대조에서 차단된다.
 
 색인 반영과 복구는 SQLite 트랜잭션으로 실행한다. 원본 불일치, 잘못된 판본·참조·표 구조, 오래된 기준 버전 등으로 부분 개정이 실패하면 직전 자료가 유지된다. 새 규정의 열람 권한은 별도로 추가한다. 개발 저장소와 배포물에는 규정 원문, 실제 색인, 접근 목록을 넣지 않는다.
-
-## 검증
-
-`npm test`로 합성 자료의 검색·권한·개정·복구 테스트를 실행한다. 다음 명령은 실제 시범 데이터에서 MCP 호출, 근거 조회, 원문 다운로드와 해시를 검사한다. 결과는 점검 이름과 통과 건수로 출력한다.
-
-```sh
-export KHEPI_REGULATIONS_DATA="$HOME/Library/Application Support/khepi-regulations-mcp"
-node qa-local.mjs --scope pilot
-```
-
-검수용 계정이 61건 전체를 열람할 수 있을 때는 `--scope full`을 사용한다. `--originals '<원문 폴더>'`는 수신 원본 해시를 대조하고, `--focus-validator '<기존 validate-regulation-focus.py 경로>'`는 다빈도 자료 3종의 한글 XML 대조를 추가한다. 기존 공개지침 MCP가 인접 폴더에 있으면 두 서버의 도구와 자료 구분도 점검한다.
