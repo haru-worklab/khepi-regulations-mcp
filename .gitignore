@@ -1,0 +1,12 @@
+node_modules/
+.DS_Store
+.env*
+*.sqlite*
+*.db*
+data/
+private/
+access.json
+*.hwp
+*.hwpx
+__pycache__/
+*.pyc

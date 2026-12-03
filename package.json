@@ -1,0 +1,20 @@
+{
+  "name": "khepi-regulations-mcp",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "한국건강증진개발원 원내규정 로컬 검색 MCP",
+  "engines": { "node": ">=22.13.0" },
+  "scripts": {
+    "start": "node start.mjs",
+    "query": "node query.mjs",
+    "import": "node import.mjs",
+    "test": "node --test test/*.test.mjs",
+    "qa:local": "node qa-local.mjs"
+  },
+  "files": ["*.mjs", "test/", "prepare_update.py", "README.md"],
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "1.30.0",
+    "zod": "4.6.5"
+  }
+}
