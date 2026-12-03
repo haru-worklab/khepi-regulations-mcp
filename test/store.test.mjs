@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { mkdtempSync, mkdirSync, rmSync, writeFileSync, symlinkSync, unlinkSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import test from 'node:test';
 import { activateVersion, importCorpus, loadStore, verifiedOriginal } from '../store.mjs';
@@ -49,7 +49,7 @@ test('원본 해시와 실제 경로, 누락·교체·손상된 접근 목록', 
   assert.equal(active.documents.length, 1);
   assert.equal(active.history.length, 1);
   assert.equal(active.passages.length, 1);
-  assert.equal(fileURLToPath(verifiedOriginal(active.documents[0])).normalize('NFC').endsWith('/a.hwpx'), true);
+  assert.equal(basename(fileURLToPath(verifiedOriginal(active.documents[0]))), 'a.hwpx');
   f.allow(second.id);
   const changed = loadStore(f.dataDir);
   assert.equal(changed.findPassage(first.edition_id, active.passages[0].id), null);
@@ -58,7 +58,7 @@ test('원본 해시와 실제 경로, 누락·교체·손상된 접근 목록', 
   f.allow(first.id, '*');
   assert.deepEqual(loadStore(f.dataDir).history, []);
   unlinkSync(a.path);
-  symlinkSync(b.path, a.path);
+  if (process.platform !== 'win32') symlinkSync(b.path, a.path);
   assert.equal(verifiedOriginal(active.documents[0]), null);
 });
 

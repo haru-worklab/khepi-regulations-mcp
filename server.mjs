@@ -31,7 +31,7 @@ function reference(p) {
 }
 
 export function createRegulationServer(readStore, reader) {
-  const server = new McpServer({ name: 'khepi-regulations', version: '0.1.0' }, {
+  const server = new McpServer({ name: 'khepi-regulations', version: '0.2.0' }, {
     instructions: '한국건강증진개발원 원내규정의 보유 판본 검색. 조문·표·서식과 판본을 함께 인용하세요. 시행일과 현행 여부를 구분하고, 근거 부족·미검수 표·적용 범위 불명일 때는 판단을 유보하세요. 개인정보를 입력하지 마세요.',
   });
   function tool(name, title, description, shape, execute) {

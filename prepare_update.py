@@ -128,11 +128,14 @@ def prepare(args):
     encoded = (json.dumps(result, ensure_ascii=False, indent=2) + "\n").encode()
     args.output.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
     # Publish only the complete file, without overwriting a prior review.
-    with tempfile.NamedTemporaryFile(dir=args.output.parent) as staged:
+    with tempfile.NamedTemporaryFile(dir=args.output.parent, delete=False) as staged:
         staged.write(encoded)
         staged.flush()
         os.fsync(staged.fileno())
+    try:
         os.link(staged.name, args.output)
+    finally:
+        os.unlink(staged.name)
     print(f"작성 완료 · 원문 {actual_format.upper()} · 검토용 근거 {len(passages)}건")
 
 

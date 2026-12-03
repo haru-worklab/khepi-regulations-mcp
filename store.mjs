@@ -4,7 +4,8 @@ import {
 } from 'node:fs';
 import { basename, extname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
-import { pathToFileURL } from 'node:url';
+import { execFileSync } from 'node:child_process';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const corpusId = 'internal_regulations';
 const hexDigest = /^[a-f0-9]{64}$/;
@@ -20,8 +21,16 @@ function requireValue(condition, message) {
 
 function privateDirectory(path, create = false) {
   const dir = resolve(path);
-  if (create) mkdirSync(dir, {recursive: true, mode: 0o700});
+  const created = create && mkdirSync(dir, {recursive: true, mode: 0o700});
   const stat = lstatSync(dir);
+  if (process.platform === 'win32') {
+    requireValue(stat.isDirectory(), '데이터 디렉터리를 확인하세요.');
+    const powershell = join(process.env.SystemRoot, 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
+    const script = fileURLToPath(new URL('./windows-acl.ps1', import.meta.url));
+    execFileSync(powershell, ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass',
+      '-File', script, '-Directory', dir, ...(created ? ['-Initialize'] : [])], {windowsHide:true, timeout:20000});
+    return realpathSync(dir);
+  }
   requireValue(stat.isDirectory() && (stat.mode & 0o077) === 0 &&
     (typeof process.getuid !== 'function' || stat.uid === process.getuid()),
   '데이터 폴더는 현재 사용자 소유의 비공개 디렉터리(0700)여야 합니다.');
@@ -32,8 +41,8 @@ function allowedIds(dir) {
   try {
     const path = join(dir, 'access.json');
     const stat = lstatSync(path);
-    if (!stat.isFile() || (stat.mode & 0o022) !== 0) return [];
-    const access = JSON.parse(readFileSync(path, 'utf8'));
+    if (!stat.isFile() || (process.platform !== 'win32' && (stat.mode & 0o022) !== 0)) return [];
+    const access = JSON.parse(readFileSync(path, 'utf8').replace(/^\uFEFF/, ''));
     const ids = access?.allowed_regulations;
     if (!Array.isArray(ids) || !ids.every(id => typeof id === 'string' && regulationId.test(id))) return [];
     return [...new Set(ids)].sort();

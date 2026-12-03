@@ -23,7 +23,7 @@ function fixture(t) {
   const meta = join(root, 'meta.json'), output = join(root, 'update.json');
   writeFileSync(meta, JSON.stringify({ id: 'fixture', title: '합성규정', document_type: '규정', received_on: '2026-11-01' }));
   function prepare(original, ...extra) {
-    return spawnSync('python3', [script, '--original', original, '--metadata', meta,
+    return spawnSync(process.platform === 'win32' ? 'python' : 'python3', [script, '--original', original, '--metadata', meta,
       '--base-version', 'v1', '--version', 'v2', '--output', output, ...extra], { encoding: 'utf8' });
   }
   return { root, output, prepare };
@@ -32,12 +32,12 @@ function fixture(t) {
 test('HWPX 일반 문단과 표 안의 텍스트는 한 번씩 추출하고 부칙 인용은 구조 검수 대상으로 남긴다', async t => {
   const { root, output, prepare } = fixture(t);
   const original = join(root, 'demo.hwpx');
-  const packed = spawnSync('python3', ['-c', 'import zipfile,sys\nwith zipfile.ZipFile(sys.argv[1],"w") as z: z.writestr("Contents/section0.xml",sys.stdin.buffer.read())', original], { input: xml });
+  const packed = spawnSync(process.platform === 'win32' ? 'python' : 'python3', ['-c', 'import zipfile,sys\nwith zipfile.ZipFile(sys.argv[1],"w") as z: z.writestr("Contents/section0.xml",sys.stdin.buffer.read())', original], { input: xml });
   assert.equal(packed.status, 0);
   const run = prepare(original);
   assert.equal(run.status, 0, run.stderr);
   const patch = JSON.parse(readFileSync(output));
-  assert.equal(statSync(output).mode & 0o777, 0o600);
+  if (process.platform !== 'win32') assert.equal(statSync(output).mode & 0o777, 0o600);
   assert.equal(patch.documents[0].original_format, 'hwpx');
   assert.equal(patch.passages.length, 3);
   assert.ok(patch.passages.every(p => p.section_type === 'section' && p.article === null && p.requires_original_review));

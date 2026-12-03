@@ -8,7 +8,7 @@ if (query.length < 2 || query.length > 500) {
   console.error('사용법: node query.mjs "검색할 질문" (2~500자)');
   process.exitCode = 2;
 } else {
-  const client = new Client({ name: 'khepi-local-reader', version: '0.1.0' });
+  const client = new Client({ name: 'khepi-local-reader', version: '0.2.0' });
   const transport = new StdioClientTransport({
     command: process.execPath, args: [fileURLToPath(new URL('./start.mjs', import.meta.url))],
     env: process.env.KHEPI_REGULATIONS_DATA ? { KHEPI_REGULATIONS_DATA: process.env.KHEPI_REGULATIONS_DATA } : undefined,
