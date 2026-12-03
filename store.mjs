@@ -4,7 +4,8 @@ import {
 } from 'node:fs';
 import { basename, extname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
-import { execFileSync } from 'node:child_process';
+import { createInterface } from 'node:readline';
+import { execFileSync, spawn } from 'node:child_process';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const corpusId = 'internal_regulations';
@@ -19,16 +20,59 @@ function requireValue(condition, message) {
   if (!condition) throw new Error(message);
 }
 
+function windowsCommand(dir) {
+  const command = join(process.env.SystemRoot, 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
+  const script = fileURLToPath(new URL('./windows-acl.ps1', import.meta.url));
+  return [command, ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', script, '-Directory', dir]];
+}
+
+// Each request gets a fresh NTFS access check; reuse only the OS process.
+export function createStoreReader(dir) {
+  if (process.platform !== 'win32') return {read: () => loadStore(dir), close() {}};
+  let worker;
+  function start() {
+    const [command, args] = windowsCommand(dir);
+    const child = spawn(command, [...args, '-Serve'], {windowsHide:true, stdio:['pipe','pipe','ignore']});
+    const pending = [];
+    const current = {child, pending};
+    function stop() {
+      if (worker === current) worker = undefined;
+      for (const done of pending.splice(0)) done(false);
+      child.kill();
+    }
+    createInterface({input:child.stdout}).on('line', line => pending.shift()?.(line === 'OK'));
+    child.on('error', stop);
+    child.stdin.on('error', stop);
+    child.once('exit', stop);
+    current.stop = stop;
+    return current;
+  }
+  return {
+    async read() {
+      const active = worker ??= start();
+      await new Promise((resolve, reject) => {
+        const timer = setTimeout(active.stop, 20000);
+        active.pending.push(ok => {
+          clearTimeout(timer);
+          if (ok) resolve();
+          else reject(new Error('Windows 데이터 폴더 접근권한을 확인하세요.'));
+        });
+        active.child.stdin.write('check\n');
+      });
+      return readPrivateStore(realpathSync(dir));
+    },
+    close() { worker?.stop(); },
+  };
+}
+
 function privateDirectory(path, create = false) {
   const dir = resolve(path);
   const created = create && mkdirSync(dir, {recursive: true, mode: 0o700});
   const stat = lstatSync(dir);
   if (process.platform === 'win32') {
     requireValue(stat.isDirectory(), '데이터 디렉터리를 확인하세요.');
-    const powershell = join(process.env.SystemRoot, 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
-    const script = fileURLToPath(new URL('./windows-acl.ps1', import.meta.url));
-    execFileSync(powershell, ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass',
-      '-File', script, '-Directory', dir, ...(created ? ['-Initialize'] : [])], {windowsHide:true, timeout:20000});
+    const [command, args] = windowsCommand(dir);
+    execFileSync(command, [...args, ...(created ? ['-Initialize'] : [])], {windowsHide:true, timeout:20000});
     return realpathSync(dir);
   }
   requireValue(stat.isDirectory() && (stat.mode & 0o077) === 0 &&
@@ -309,7 +353,10 @@ function makeView(version, rows, active) {
 }
 
 export function loadStore(dataDir) {
-  const dir = privateDirectory(dataDir);
+  return readPrivateStore(privateDirectory(dataDir));
+}
+
+function readPrivateStore(dir) {
   const ids = allowedIds(dir);
   const file = join(dir, databaseName);
   if (!ids.length || !existsSync(file)) return makeView(null, [], null);

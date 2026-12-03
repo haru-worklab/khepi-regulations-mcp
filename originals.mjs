@@ -23,12 +23,12 @@ export async function createOriginalReader(readStore) {
       }
       const editionId = tokens.get(request.url);
       if (!editionId) return missing();
-      const allowed = () => readStore().history.find(doc => doc.edition_id === editionId);
-      const document = allowed();
+      const allowed = async () => (await readStore()).history.find(doc => doc.edition_id === editionId);
+      const document = await allowed();
       const file = document && verifiedOriginal(document);
       if (!file) return missing();
       const bytes = await readFile(new URL(file));
-      if (createHash('sha256').update(bytes).digest('hex') !== document.sha256 || !allowed()) return missing();
+      if (createHash('sha256').update(bytes).digest('hex') !== document.sha256 || !(await allowed())) return missing();
 
       // Two legacy files in the reference collection have an HWPX suffix but
       // contain HWP bytes. Use the verified format for the downloaded copy.

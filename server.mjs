@@ -37,7 +37,7 @@ export function createRegulationServer(readStore, reader) {
   function tool(name, title, description, shape, execute) {
     server.registerTool(name, { title, description, inputSchema: z.strictObject(shape), annotations }, async args => {
       try {
-        const result = await execute(readStore(), args);
+        const result = await execute(await readStore(), args);
         return { content: [{ type: 'text', text: JSON.stringify(result) }], structuredContent: result };
       } catch {
         const result = { status: 'store_unavailable', message: '로컬 규정 색인과 접근 설정을 확인하세요.' };
