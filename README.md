@@ -6,7 +6,7 @@
 
 ## 자료 없이 먼저 실행해 보기
 
-macOS 또는 Linux에서 Node.js 22.13 이상, npm, Python 3를 준비하고 내려받은 저장소 폴더에서 실행합니다.
+macOS와 Windows에서 Node.js 24 LTS와 Python 3를 설치한 뒤, 내려받은 저장소 폴더에서 실행합니다. Windows는 일반 사용자 PowerShell을 사용합니다. WSL 설치는 필요하지 않습니다. PowerShell이 npm.ps1 실행을 제한하면 아래 명령에서 npm 대신 npm.cmd를 사용합니다.
 
 ```sh
 npm ci
@@ -30,6 +30,13 @@ export KHEPI_REGULATIONS_DATA="$HOME/.local/share/khepi-regulations-mcp"
 node import.mjs "/path/to/index.json" "/path/to/originals" "$KHEPI_REGULATIONS_DATA"
 ```
 
+Windows PowerShell에서는 다음 명령을 사용합니다. 새 데이터 폴더를 지정하면 최초 등록 때 현재 사용자 전용 NTFS 접근권한을 설정합니다. 기존 폴더는 접근권한을 검사하며, 다른 일반 계정에 권한이 열려 있으면 등록을 중단합니다.
+
+```powershell
+$env:KHEPI_REGULATIONS_DATA = Join-Path $env:LOCALAPPDATA 'khepi-regulations-mcp'
+node import.mjs "C:\자료\index.json" "C:\자료\원문" "$env:KHEPI_REGULATIONS_DATA"
+```
+
 전체 색인은 `corpus_id`(값은 `internal_regulations`), `version`, 문서 배열 `documents`, 근거 배열 `passages`로 구성합니다. [합성 자료 등록 예시](test/store.test.mjs)의 `material`과 `ingest`에서 실제로 동작하는 최소 필드를 확인할 수 있습니다. 등록 명령이 출력한 규정 ID 가운데 열람할 ID를 골라 데이터 폴더의 `access.json`에 저장합니다.
 
 ```json
@@ -42,7 +49,29 @@ node query.mjs '변경 신청에 필요한 서식은 무엇인가요?'
 
 터미널 검색은 외부 AI를 호출하지 않습니다. MCP를 외부 모델이 연결된 클라이언트에서 사용하면 검색된 문구가 그 모델의 입력에 포함될 수 있습니다.
 
-## MCP 클라이언트 연결
+## Codex와 Claude Desktop에서 사용하기
+
+자료 등록과 열람 목록 설정을 마친 뒤, 저장소 폴더에서 다음 중 사용하는 클라이언트의 설정을 한 번 적용합니다.
+
+**Codex · Windows PowerShell**
+
+```powershell
+codex mcp add khepi-regulations --env "KHEPI_REGULATIONS_DATA=$env:KHEPI_REGULATIONS_DATA" -- (Get-Command node.exe).Source (Resolve-Path .\start.mjs).Path
+```
+
+**Codex · macOS 터미널**
+
+```sh
+codex mcp add khepi-regulations --env "KHEPI_REGULATIONS_DATA=$KHEPI_REGULATIONS_DATA" -- "$(node -p process.execPath)" "$PWD/start.mjs"
+```
+
+위 명령은 앞의 자료 등록에 사용한 같은 터미널에서 실행합니다. Codex의 새 로컬 세션에서 “기관 규정 MCP로 등록한 규정 목록을 보여줘”라고 질문합니다.
+
+**Claude Desktop · macOS 및 Windows**
+
+Claude Desktop의 설정 → 개발자 → 설정 편집에서 아래 서버 항목을 기존 `mcpServers`에 추가하고 앱을 완전히 종료한 뒤 다시 실행합니다. Windows 경로는 JSON에서 `C:/Program Files/nodejs/node.exe`, `C:/Tools/khepi-regulations-mcp/start.mjs`처럼 슬래시로 쓸 수 있습니다. 사용자 데이터 폴더도 실제 절대경로를 입력합니다. 앱의 로컬 MCP 사용이 조직 정책으로 허용되어 있어야 합니다.
+
+
 
 서버 이름은 `khepi-regulations`, 전송 방식은 `stdio`입니다. JSON 설정을 받는 클라이언트에서는 아래 경로를 각각 `node -p process.execPath`의 출력, 이 저장소의 `start.mjs` 절대경로, 앞에서 지정한 데이터 폴더의 절대경로로 바꿉니다.
 
@@ -69,7 +98,7 @@ node query.mjs '변경 신청에 필요한 서식은 무엇인가요?'
 
 ## 자료 관리와 개정
 
-데이터 디렉터리는 현재 사용자 소유이고 권한은 `0700`이어야 한다. 그 안의 `access.json`에 담당자가 선택한 규정 ID를 저장한다. 빈 목록은 `{"allowed_regulations":[]}`이다. 목록이 없거나 잘못되면 도구에서 열람할 수 있는 문서는 0건이다. 목록을 바꾸면 다음 도구 호출과 기존 원문 링크의 다음 열람에 반영된다. 내려받은 파일은 해당 기기의 파일 접근권한을 따른다.
+macOS의 데이터 디렉터리는 현재 사용자 소유이고 권한은 `0700`이어야 한다. Windows에서는 로컬 NTFS 폴더와 접근 목록·DB의 ACL을 검사한다. 그 안의 `access.json`에 담당자가 선택한 규정 ID를 저장한다. 빈 목록은 `{"allowed_regulations":[]}`이다. 목록이 없거나 잘못되면 도구에서 열람할 수 있는 문서는 0건이다. 목록을 바꾸면 다음 도구 호출과 기존 원문 링크의 다음 열람에 반영된다. 내려받은 파일은 해당 기기의 파일 접근권한을 따른다.
 
 **부분 개정.** 개정 문서의 검수한 색인과 새 원본을 준비해 아래와 같이 반영한다. JSON은 `corpus_id`가 `internal_regulations`이고 `base_version`은 교체 직전 활성 자료 묶음, `version`은 새로운 자료 묶음의 식별자다. `documents`와 `passages`에는 이번에 바뀐 문서와 그 문서의 전체 근거를 넣는다. 나머지 규정은 그대로 승계한다. 전체 교체는 `base_version` 없는 전체 색인에만 사용한다.
 

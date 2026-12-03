@@ -138,3 +138,13 @@ test('부분 개정이 나머지 규정과 구판 근거를 보존하고 오래�
   await assert.rejects(f.ingest('invalid', [conflict], undefined, 'v2'));
   assert.equal(loadStore(f.dataDir).version, 'v2');
 });
+
+test('Windows에서 다른 사용자 그룹에 노출된 DB는 검색하지 않는다', {skip: process.platform !== 'win32'}, async t => {
+  const {execFileSync} = await import('node:child_process');
+  const f = fixture(t);
+  const {documents} = await f.ingest('v1', [f.material('sample','합성규정','표본')]);
+  f.allow(documents[0].id);
+  assert.equal(loadStore(f.dataDir).documents.length, 1);
+  execFileSync('icacls.exe', [join(f.dataDir, 'regulations.sqlite'), '/grant', '*S-1-1-0:(R)']);
+  assert.throws(() => loadStore(f.dataDir));
+});

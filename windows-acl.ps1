@@ -10,7 +10,7 @@ if ($Initialize) {
     $rule = New-Object System.Security.AccessControl.FileSystemAccessRule(
         $user, 'FullControl', 'ContainerInherit,ObjectInherit', 'None', 'Allow')
     $acl.AddAccessRule($rule)
-    Set-Acl -LiteralPath $Directory -AclObject $acl
+    [IO.Directory]::SetAccessControl($Directory, $acl)
 }
 $paths = @($Directory)
 foreach ($name in 'access.json','regulations.sqlite') {
@@ -19,7 +19,7 @@ foreach ($name in 'access.json','regulations.sqlite') {
 }
 foreach ($item in $paths) {
     if ((Get-Item -Force -LiteralPath $item).Attributes -band [IO.FileAttributes]::ReparsePoint) { throw 'Unexpected reparse point' }
-    $acl = Get-Acl -LiteralPath $item
+    $acl = if ($item -eq $Directory) { [IO.Directory]::GetAccessControl($item) } else { [IO.File]::GetAccessControl($item) }
     if ($trusted -notcontains $acl.GetOwner([System.Security.Principal.SecurityIdentifier]).Value) { throw 'Unexpected owner' }
     $raw = [System.Security.AccessControl.RawSecurityDescriptor]::new($acl.Sddl)
     if ($null -eq $raw.DiscretionaryAcl) { throw 'Missing DACL' }

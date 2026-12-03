@@ -140,6 +140,9 @@ def prepare(args):
 
 
 def main():
+    if os.name == "nt":
+        sys.stdout.reconfigure(encoding="utf-8")
+        sys.stderr.reconfigure(encoding="utf-8")
     parser = argparse.ArgumentParser(description="기관 규정 1건의 개정 색인 초안 작성")
     for name in ("original", "metadata", "output"):
         parser.add_argument("--" + name, type=Path, required=True)
