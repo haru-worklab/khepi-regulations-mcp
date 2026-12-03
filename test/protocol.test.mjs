@@ -29,7 +29,7 @@ describe('합성 자료의 실제 stdio 예외 검수', () => {
   const detail = hit => call('get_regulation_passage', { edition_id: hit.edition_id, passage_id: hit.passage_id });
 
   before(async () => {
-    root = await mkdtemp(join(tmpdir(), 'khepi-protocol-'));
+    root = await mkdtemp(join(tmpdir(), '규정 MCP 시험-'));
     dataDir = join(root, 'private');
     const originals = join(root, 'originals');
     await mkdir(originals);

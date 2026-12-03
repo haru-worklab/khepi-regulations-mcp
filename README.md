@@ -37,6 +37,20 @@ $env:KHEPI_REGULATIONS_DATA = Join-Path $env:LOCALAPPDATA 'khepi-regulations-mcp
 node import.mjs "C:\자료\index.json" "C:\자료\원문" "$env:KHEPI_REGULATIONS_DATA"
 ```
 
+**원문 한 건으로 처음 시작하기.** 검수한 색인이 없다면 아래와 같이 메타데이터 파일을 만듭니다. 아래 값은 가상 예시입니다. 제목과 수신일은 실제 자료에 맞게 입력합니다.
+
+```json
+{"id":"sample-1","title":"예시 업무규정","document_type":"규정","received_on":"2026-01-10"}
+```
+
+저장소 폴더에서 다음 명령으로 최초 등록용 색인을 생성하고 추출 결과를 검토합니다. macOS에서는 `python3`, Windows에서는 `python`을 사용합니다. HWP 5.x에는 원본과 대조한 TXT를 `--text` 인자로 추가합니다. 생성 파일은 사용자 전용 폴더에 둡니다.
+
+```sh
+python3 prepare_update.py --initial --original "/path/to/originals/sample.hwpx" --metadata "/path/to/meta.json" --version v1 --output "/path/to/index.json"
+```
+
+그 뒤 위의 `import.mjs`로 새 데이터 폴더에 최초 등록합니다. 기존 규정에 새 판본을 추가할 때는 아래의 부분 개정 절차를 사용합니다.
+
 전체 색인은 `corpus_id`(값은 `internal_regulations`), `version`, 문서 배열 `documents`, 근거 배열 `passages`로 구성합니다. [합성 자료 등록 예시](test/store.test.mjs)의 `material`과 `ingest`에서 실제로 동작하는 최소 필드를 확인할 수 있습니다. 등록 명령이 출력한 규정 ID 가운데 열람할 ID를 골라 데이터 폴더의 `access.json`에 저장합니다.
 
 ```json

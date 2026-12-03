@@ -118,7 +118,7 @@ try {
     assert.ok(visible.every(hash => actual.includes(hash)));
   });
   if (values['focus-validator']) await check('기준 색인 표 좌표·서식·예산 범위의 원문 XML 대조', async () => {
-    const { stdout } = await promisify(execFile)('python3', ['-B', path.resolve(values['focus-validator'])], { timeout: 60000 });
+    const { stdout } = await promisify(execFile)(process.platform === 'win32' ? 'python' : 'python3', ['-B', path.resolve(values['focus-validator'])], { timeout: 60000 });
     const passed = stdout.split('\n').filter(line => line.startsWith('PASS '));
     assert.equal(passed.length, 3);
     for (const doc of [research, delegation, budget]) {

@@ -45,10 +45,11 @@ test('HWPX 일반 문단과 표 안의 텍스트는 한 번씩 추출하고 부�
   assert.equal(text.split('합성 표 셀').length, 2);
   assert.ok(text.includes('제9조(인용한 조문)\t예시'));
   assert.notEqual(prepare(original).status, 0);
-  const seed = { ...patch, version: 'v1' };
-  delete seed.base_version;
   const first = join(root, 'seed.json');
-  writeFileSync(first, JSON.stringify(seed));
+  const seed = spawnSync(process.platform === 'win32' ? 'python' : 'python3', [script,
+    '--initial', '--original', original, '--metadata', join(root, 'meta.json'),
+    '--version', 'v1', '--output', first], {encoding:'utf8'});
+  assert.equal(seed.status, 0, seed.stderr);
   const settings = { originalsRoot: root, dataDir: join(root, 'private') };
   const initial = await importCorpus({ ...settings, sourceIndex: first });
   writeFileSync(join(settings.dataDir, 'access.json'), JSON.stringify({ allowed_regulations: [initial.documents[0].id] }));

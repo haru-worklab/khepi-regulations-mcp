@@ -86,7 +86,7 @@ def prepare(args):
     if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", metadata["received_on"]):
         raise ValueError("수신일 형식은 YYYY-MM-DD입니다.")
     date.fromisoformat(metadata["received_on"])
-    if not args.base_version.strip() or not args.version.strip() or args.base_version == args.version:
+    if not args.version.strip() or (not args.initial and (not args.base_version.strip() or args.base_version == args.version)):
         raise ValueError("기준 버전과 서로 다른 새 버전을 지정하세요.")
     if args.original.suffix.lower() not in (".hwp", ".hwpx"):
         raise ValueError("원문 파일명은 .hwp 또는 .hwpx 확장자여야 합니다.")
@@ -123,8 +123,10 @@ def prepare(args):
                      document_id=document["id"], corpus_id=CORPUS) for i, p in enumerate(passages, 1)]
     if not all(nonempty(p["id"]) for p in passages) or len({p["id"] for p in passages}) != len(passages):
         raise ValueError("근거 ID가 비어 있거나 중복되었습니다.")
-    result = dict(corpus_id=CORPUS, base_version=args.base_version, version=args.version,
+    result = dict(corpus_id=CORPUS, version=args.version,
                   documents=[document], passages=passages)
+    if not args.initial:
+        result["base_version"] = args.base_version
     encoded = (json.dumps(result, ensure_ascii=False, indent=2) + "\n").encode()
     args.output.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
     # Publish only the complete file, without overwriting a prior review.
@@ -146,8 +148,10 @@ def main():
     parser = argparse.ArgumentParser(description="기관 규정 1건의 개정 색인 초안 작성")
     for name in ("original", "metadata", "output"):
         parser.add_argument("--" + name, type=Path, required=True)
-    for name in ("base-version", "version"):
-        parser.add_argument("--" + name, required=True)
+    parser.add_argument("--version", required=True)
+    mode = parser.add_mutually_exclusive_group(required=True)
+    mode.add_argument("--base-version")
+    mode.add_argument("--initial", action="store_true", help="첫 등록용 전체 색인 생성")
     group = parser.add_mutually_exclusive_group()
     group.add_argument("--text", type=Path, help="원본과 대조한 UTF-8 TXT")
     group.add_argument("--passages", type=Path, help="검토한 근거 배열 또는 sha256과 passages를 담은 JSON")
