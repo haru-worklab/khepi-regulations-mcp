@@ -4,6 +4,7 @@ permissions:
   contents: read
 jobs:
   test:
+    timeout-minutes: 12
     strategy:
       fail-fast: false
       matrix:
@@ -18,4 +19,11 @@ jobs:
         with:
           python-version: '3.12'
       - run: npm ci
-      - run: npm test
+      - name: Prepare and import an original
+        run: node --test --test-timeout=90000 test/prepare.test.mjs
+      - name: Search and download
+        run: node --test --test-timeout=90000 test/search.test.mjs test/reader.test.mjs
+      - name: Store permissions and revisions
+        run: node --test --test-timeout=120000 test/store.test.mjs
+      - name: MCP client over stdio
+        run: node --test --test-timeout=150000 test/protocol.test.mjs
