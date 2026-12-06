@@ -2,6 +2,10 @@ name: Desktop compatibility
 on: [push, workflow_dispatch]
 permissions:
   contents: read
+# 같은 브랜치에 연속으로 푸시하면 앞선 실행을 취소하고 마지막 커밋만 검사한다.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 jobs:
   test:
     timeout-minutes: 12
@@ -11,11 +15,11 @@ jobs:
         os: [macos-latest, windows-latest]
     runs-on: ${{ matrix.os }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: '24'
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v7
         with:
           python-version: '3.12'
       - run: npm ci
