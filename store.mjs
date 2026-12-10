@@ -233,8 +233,9 @@ function validateSource(data, files) {
     const file = paths.find(p => basename(p).normalize('NFC') === doc.original_name.normalize('NFC')) ??
       (paths.length === 1 ? paths[0] : null);
     requireValue(file, '규정 원본을 해시로 확인할 수 없습니다.' + where);
-    // Only a contradicting signature is refused; bytes with neither signature still pass.
-    requireValue(!format || format === doc.original_format,
+    // The download name relies on original_format, so the bytes must carry that format's signature.
+    requireValue(format, '원문 파일이 HWPX나 HWP 형식이 아닙니다.' + where);
+    requireValue(format === doc.original_format,
       `원문 파일의 실제 형식은 ${format}인데 original_format은 ${doc.original_format}입니다.` + where);
     groups.set(doc.id, {doc, file, passages: []});
   }

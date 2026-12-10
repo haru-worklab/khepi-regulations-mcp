@@ -48,7 +48,9 @@ export async function createOriginalReader(readStore) {
     server.once('error', reject);
     server.listen(0, '127.0.0.1', resolve);
   });
-  origin = 'http://127.0.0.1:' + server.address().port;
+  // Built from the address actually bound, so a link can never name an interface other than the one listening.
+  const { address, port } = server.address();
+  origin = 'http://' + address + ':' + port;
   return {
     linkFor(document) {
       if (!verifiedOriginal(document)) return null;

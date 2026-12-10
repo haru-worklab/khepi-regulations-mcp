@@ -17,7 +17,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-latest, windows-latest]
+        os: [ubuntu-latest, macos-latest, windows-latest]
         # package.json의 engines가 허용하는 가장 낮은 버전과 현재 버전.
         node: ['22.13', '24']
     runs-on: ${{ matrix.os }}
