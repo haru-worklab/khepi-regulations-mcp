@@ -566,12 +566,13 @@ function readView(dir, file, ids) {
     // replacement is not answerable through its old editions. An update copies every unchanged
     // document into the new release; a row identical to the same regulation's row in the next
     // release that holds it adds nothing and is left unread.
+    // Plain ? placeholders: Node 22.13 cannot bind numbered ones (?1, ?2) by position.
     const rows = db.prepare(`SELECT d.release, d.regulation, d.metadata, d.passages FROM documents d
-      WHERE d.regulation IN (SELECT value FROM json_each(?1))
-        AND d.regulation IN (SELECT regulation FROM documents WHERE release=?2)
-        AND (d.release=?2 OR NOT EXISTS (SELECT 1 FROM documents n WHERE n.regulation=d.regulation
+      WHERE d.regulation IN (SELECT value FROM json_each(?))
+        AND d.regulation IN (SELECT regulation FROM documents WHERE release=?)
+        AND (d.release=? OR NOT EXISTS (SELECT 1 FROM documents n WHERE n.regulation=d.regulation
           AND n.release=(SELECT MIN(release) FROM documents WHERE regulation=d.regulation AND release>d.release)
-          AND n.metadata=d.metadata AND n.passages=d.passages))`).all(JSON.stringify(ids), active.seq);
+          AND n.metadata=d.metadata AND n.passages=d.passages))`).all(JSON.stringify(ids), active.seq, active.seq);
     // Prefer the active rendition before archived renditions of the same original bytes.
     rows.sort((a, b) => (b.release === active.seq) - (a.release === active.seq) || b.release - a.release ||
       (a.regulation < b.regulation ? -1 : 1));
