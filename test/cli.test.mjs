@@ -121,8 +121,9 @@ test('query.mjs는 질문이 없으면 사용법을, 자료를 읽지 못하면 
   assert.equal(failed.status, 1);
   assert.equal(failed.stdout, '');
   assert.match(failed.stderr, /^로컬 검색을 실행할 수 없습니다\. 원인: 등록 자료를 읽을 수 없습니다\.$/m);
-  assert.match(failed.stderr, /데이터 폴더를 찾을 수 없습니다/);
-  assert.ok(failed.stderr.includes('[khepi-regulations] 데이터 폴더: ' + f.dataDir));
+  // Windows reports a missing folder and a failed access check with one combined reason.
+  assert.match(failed.stderr, process.platform === 'win32' ? /데이터 폴더가 없거나 접근 권한 검사를 통과하지 못했습니다/ : /데이터 폴더를 찾을 수 없습니다/);
+  assert.ok(failed.stderr.includes('[khepi-regulations] 데이터 폴더: ' + (process.platform === 'win32' ? '' : f.dataDir)));
   assert.match(failed.stderr, /search_regulations 자료 읽기 실패: /);
   assert.ok(!failed.stderr.includes('ExperimentalWarning'));
 });
