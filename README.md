@@ -246,6 +246,11 @@ node import.mjs --discard "$DATA" v2
 | `search_regulations` | 필수 `query`. 선택 `regulation_id`, `as_of`(YYYY-MM-DD), `budget_scope`, `limit`(기본 5, 최대 10) | 판본·근거 ID, 짧은 인용, 원본 대조 필요 여부, `repealed_on`, `registry_status` |
 | `get_regulation_passage` | 필수 `edition_id`, `passage_id`. 선택 `offset`, `max_chars`(기본 20000, 최대 50000) | 본문, 표, 연결된 조문·서식, 원문 링크. 긴 본문은 나누어 주며 `truncated`가 true이면 `next_offset`으로 이어 읽습니다. |
 | `get_regulation_history` | 필수 `regulation_id` | 보유 판본과 날짜·대체·폐지 기록, `registry_status`, `registered_edition_id`, `active_edition_id` |
+| `get_regulation_outline` | 필수 `regulation_id`. 선택 `edition_id`, `limit`(기본 300), `offset` | 한 판본의 조문·별표·서식·부칙 목록과 종류별 건수(본문 없음) |
+| `compare_regulation_editions` | 필수 `regulation_id`. 선택 `from_edition_id`, `to_edition_id`, `article`(예: 제12조), `max_chars` | 두 보유 판본에서 새로 생긴·없어진·문구가 달라진 조문 목록. `article`을 주면 그 조문의 양쪽 본문 |
+| `get_regulation_law_references` | 필수 `regulation_id`. 선택 `edition_id` | 본문이 이름으로 인용한 법령명, 조문 번호, 인용한 위치 |
+| `list_recent_revisions` | 선택 `since`(YYYY-MM-DD), `limit`(기본 20, 최대 100) | 보유 판본을 개정일(없으면 수신일) 최근 순으로 |
+| `get_corpus_overview` | 없음 | 색인 버전, 규정·판본·근거 건수, 등록 상태별 건수, 원본 대조가 필요한 근거 수 |
 
 응답의 `status`는 다음과 같습니다.
 
@@ -257,6 +262,7 @@ node import.mjs --discard "$DATA" v2
 | `out_of_scope` | 사업지침이나 등록되지 않은 예산연도처럼 자료 범위 밖입니다. |
 | `no_evidence` | 열람할 수 있는 자료에서 근거를 찾지 못했습니다. |
 | `not_found` | 지정한 ID가 없거나 열람할 수 없거나 기본 검색 대상이 아닙니다. |
+| `not_comparable` | `compare_regulation_editions`에서 비교할 다른 보유 판본이 없습니다. |
 | `store_unavailable` | 서버가 데이터 폴더를 읽지 못했습니다. [문제 해결](#문제-해결)을 봅니다. |
 
 결과 항목에서 눈여겨볼 값입니다.
@@ -266,6 +272,12 @@ node import.mjs --discard "$DATA" v2
 - `registry_status`는 색인의 `lifecycle` 값으로, `active`가 아니면 등록부가 현행이 아니라고 표시한 규정입니다. 이런 규정은 목록에는 나오지만 기본 검색에는 나오지 않고, 날짜를 지정한 검색과 이력에서만 나옵니다.
 - `current_applicability`는 항상 `unverified`입니다. 이 도구는 현행 효력을 보증하지 않습니다.
 - `superseded_rendition`이 true인 본문은 같은 원문을 다시 색인하기 전의 옛 문구입니다. 다시 검색해 현재 문구를 씁니다.
+
+**법령 조문과 함께 보기.** `get_regulation_law_references`는 규정이 인용한 법령의 이름과 조문 번호만 알려 줍니다. 이 서버에는 법령 본문이 없고 인터넷에도 연결하지 않습니다. 조문 내용과 현행 여부는 [Korean Law MCP](https://github.com/chrisryugj/korean-law-mcp) 같은 법령 조회 도구를 같은 AI에 함께 등록해 확인합니다. 그 도구는 외부 서버로 질의를 보내므로 규정 본문이나 개인정보를 넣지 않고 법령명과 조문 번호만 넣습니다. 인용 목록은 문구에서 기계적으로 뽑은 것이라 "같은 법"처럼 이름을 되풀이하지 않은 인용은 빠집니다.
+
+**판본 비교 읽는 법.** `compare_regulation_editions`는 보유한 두 판본의 문구 차이를 조문 번호로 맞대어 보여 줍니다. 조문 번호가 바뀌어 옮겨진 내용은 삭제와 신설로 보이고, 개정 취지와 시행일·경과조치는 부칙과 원문에서 확인해야 합니다.
+
+규정명이 정확하지 않을 때는 `list_regulations`가 `suggestions`에 비슷한 이름을, `search_regulations`가 `candidates`에 질문이 가리킬 수 있는 규정을 돌려줍니다.
 
 ## 색인 파일 형식
 
@@ -301,7 +313,7 @@ node import.mjs --discard "$DATA" v2
 
 ## 보안 경계
 
-- **열람 목록이 막는 것.** `access.json`은 이 서버의 도구 네 개가 돌려주는 내용을 제한합니다. 같은 계정으로 실행되면서 파일을 읽거나 명령을 실행할 수 있는 프로그램(그런 기능이 있는 AI 클라이언트 포함)은 데이터 폴더와 원문 폴더의 파일을 직접 읽을 수 있고 `access.json`도 고칠 수 있습니다. 이 목록으로는 그것을 막지 못합니다. AI 클라이언트가 접근하면 안 되는 자료는 그 데이터 폴더에 아예 등록하지 않습니다.
+- **열람 목록이 막는 것.** `access.json`은 이 서버의 도구가 돌려주는 내용을 제한합니다. 같은 계정으로 실행되면서 파일을 읽거나 명령을 실행할 수 있는 프로그램(그런 기능이 있는 AI 클라이언트 포함)은 데이터 폴더와 원문 폴더의 파일을 직접 읽을 수 있고 `access.json`도 고칠 수 있습니다. 이 목록으로는 그것을 막지 못합니다. AI 클라이언트가 접근하면 안 되는 자료는 그 데이터 폴더에 아예 등록하지 않습니다.
 - **데이터 폴더.** macOS에서는 현재 사용자 소유, 권한 `0700`이어야 하고 접근을 허용하는 ACL 항목이 있으면 거부합니다. Windows에서는 로컬 NTFS 폴더와 `access.json`, 저장소 파일의 접근 권한을 호출할 때마다 검사해 현재 사용자, SYSTEM, Administrators 외의 계정에 열려 있으면 거부합니다.
 - **원문 폴더와 작업 폴더.** 저장소와 같은 본문이 들어 있지만 도구가 권한을 강제하지 않습니다. macOS에서는 원문 폴더를 다른 계정이 읽을 수 있으면 등록할 때 `주의:`로 알려 주기만 하고, Windows에서는 이 검사가 없습니다. 데이터 폴더와 같은 수준으로 직접 보호합니다.
 - **원문 링크.** 서버가 실행 중인 PC 안에서만(127.0.0.1) 그 세션 동안 열리며, 열 때마다 열람 목록과 원문 해시를 다시 확인합니다. 내려받은 파일은 그 PC의 파일 권한을 따릅니다.

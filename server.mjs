@@ -1,6 +1,7 @@
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
 import { relatedPassages, searchRegulations } from './search.mjs';
+import { citedLaws, compareEditions, outline, overview, passageKey, recentRevisions, revisionDate, suggestTitles } from './insights.mjs';
 import pkg from './package.json' with { type: 'json' };
 
 const annotations = { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false };
@@ -90,6 +91,7 @@ export function createRegulationServer(readStore, reader) {
       '본문 응답의 truncated가 true이면 next_offset으로 이어서 끝까지 읽으세요. ' +
       'status가 needs_clarification이면 message가 요구하는 조건(규정명, 예산 범위와 연도, 전결 업무, 기준일)을 사용자에게 물어 다시 검색하세요. ' +
       'repealed_on이 있거나 registry_status가 active가 아닌 규정은 현행 근거로 단정하지 말고 그 사실을 함께 알리세요. ' +
+      '규정이 인용한 법령의 조문 내용은 이 서버에 없으니 get_regulation_law_references로 법령명과 조문 번호를 얻은 뒤 법령 조회 도구로 확인하고, 그 도구에는 규정 본문이나 개인정보를 넣지 마세요. 개정 전후 차이는 compare_regulation_editions, 규정 전체 구성은 get_regulation_outline으로 확인하세요. ' +
       'status가 store_unavailable이면 서버를 실행한 기기의 자료 설정 문제이니 답을 지어내지 말고 사용자에게 알리세요. 보건소 모바일 헬스케어 사업지침은 이 서버에 없습니다.',
   });
   function tool(name, title, description, shape, execute) {
@@ -111,6 +113,7 @@ export function createRegulationServer(readStore, reader) {
   tool('list_regulations', '원내규정 목록', '열람할 수 있는 등록 규정의 보유 판본과 날짜, 확인 상태를 조회합니다. 규정명이 정확하지 않거나 regulation_id가 필요할 때 먼저 호출합니다. 목록에 없는 규정은 이 사용자의 열람 범위 밖이거나 등록되지 않은 자료입니다. ' +
     'registry_status 읽는 법: active=기본 검색 대상. ' + inactiveStatus + ' 그런 규정은 기본 검색에 나오지 않으므로, 내용이 필요하면 search_regulations에 그 규정이 시행 중이던 날짜를 as_of로 지정해 찾거나 get_regulation_history로 판본을 확인하고, 현행 근거로 쓰지 않습니다. ' +
     'current_applicability가 unverified이면 현행 여부를 확인하지 못한 판본이라는 뜻이고, repealed_on이 있으면 폐지 기록이 있는 규정입니다. ' +
+    'title에 맞는 규정이 없으면 documents는 비고 suggestions에 이름이 비슷한 규정을 줍니다(추정 후보이므로 사용자에게 확인). ' +
     'total은 조건에 맞는 전체 건수입니다. 한 번에 limit건까지 반환하며, next_offset이 null이 아니면 그 값을 offset에 넣어 이어서 조회합니다.', {
     title: z.string().trim().min(1).max(200).optional().describe('규정명의 일부. 띄어쓰기와 대소문자는 구분하지 않습니다. 예: 연구관리, 위임전결'),
     document_type: z.enum(['규정', '규칙', '지침']).optional().describe('문서 종류로 좁힐 때 지정합니다. 생략하면 전체'),
@@ -122,10 +125,15 @@ export function createRegulationServer(readStore, reader) {
       (!title || [d.title, ...(d.aliases ?? [])].some(t => normalize(t).includes(normalize(title)))));
     const documents = found.slice(offset, offset + limit).map(metadata);
     const next = offset + documents.length;
-    return { status: 'ok', version: store.version, total: found.length, next_offset: next < found.length ? next : null, documents };
+    // A title that matches nothing is usually a near miss; offer the closest names instead of an empty list.
+    const suggestions = !found.length && title
+      ? suggestTitles(store.registered.filter(d => !document_type || d.document_type === document_type), title)
+        .map(d => ({ regulation_id: d.id, title: d.title, document_type: d.document_type })) : [];
+    return { status: 'ok', version: store.version, total: found.length, next_offset: next < found.length ? next : null, documents, suggestions };
   });
   tool('search_regulations', '기관 규정 검색', '질문에 해당하는 조문·전결표 행·서식을 찾아 규정명, 판본, 근거 ID와 짧은 발췌(quote)를 반환합니다. 본문 전체는 get_regulation_passage로 조회합니다. ' +
     'status 읽는 법: ok=근거를 찾음. needs_clarification=조건이 부족하거나 후보를 하나로 정할 수 없음(message가 요구하는 내용을 보완해 다시 검색. 후보 results가 함께 올 수 있으나 확정된 답이 아님). ' +
+    '질문 속 규정명이 둘 이상에 해당하면 candidates에 그 규정들의 regulation_id와 이름을 주므로, 사용자에게 하나를 고르게 한 뒤 regulation_id를 넣어 다시 검색합니다. ' +
     'date_unverified=근거는 찾았지만 해당 시점의 효력은 확인하지 못함(results는 사용하되 효력 판단은 유보). 기준일·구판·현행 여부를 물었을 때, 그리고 결과에 폐지 기록(repealed_on)이 있는 규정이 들어 있을 때 이 상태이며, get_regulation_history로 판본 이력을 확인합니다. ' +
     'out_of_scope=사업지침이나 미보유 예산연도 등 자료 범위 밖. no_evidence=열람 가능한 자료에 근거 없음. not_found=지정한 규정 ID가 없거나 기본 검색 대상이 아님. ' +
     '결과 항목의 repealed_on은 폐지일(없으면 null), registry_status는 등록 상태입니다. registry_status가 ' + inactiveStatus + ' ' +
@@ -188,5 +196,106 @@ export function createRegulationServer(readStore, reader) {
       message: '보유 판본 이력입니다. 현행 효력과 대체·폐지 여부는 규정 담당 부서의 최신 목록 및 부칙 대조가 필요합니다.',
     };
   });
+  // Tools below read whole editions. They resolve an edition the same way: the given one, or the registered one.
+  function editionOf(store, regulation_id, edition_id) {
+    const editions = store.history.filter(d => d.id === regulation_id);
+    const registered = store.registered.find(d => d.id === regulation_id);
+    return { editions, registered, edition: edition_id ? editions.find(d => d.edition_id === edition_id) : registered ?? editions[0] };
+  }
+  const brief = doc => ({ edition_id: doc.edition_id, title: doc.title, received_on: doc.received_on ?? null,
+    amended_on: doc.amended_on ?? null, effective_on: doc.effective_on ?? null, registry_status: doc.lifecycle ?? 'active',
+    repealed_on: doc.repealed_on ?? null });
+  const cut = (text, size) => { const points = Array.from(text); return { text: points.slice(0, size).join(''), total_chars: points.length, truncated: points.length > size }; };
+
+  tool('get_regulation_outline', '규정 목차', '한 규정의 한 판본에 수록된 조문·별표·서식·부칙의 목록(제목, 근거 ID, 글자 수, 원본 대조 필요 여부)과 종류별 건수를 반환합니다. 본문은 주지 않습니다. ' +
+    '규정 전체 구성을 파악하거나, 검색어 없이 필요한 조문을 골라 get_regulation_passage로 읽으려 할 때 호출합니다. edition_id를 생략하면 현재 등록된 판본입니다. ' +
+    'rows는 색인 순서(대체로 원문 순서)이며, total이 limit보다 많으면 next_offset으로 이어서 조회합니다. status가 not_found이면 ID가 맞지 않거나 열람할 수 없는 규정입니다.', {
+    regulation_id: regulationId, edition_id: editionId.optional(),
+    limit: z.number().int().min(1).max(500).optional().describe('한 번에 받을 항목 수. 기본 300, 최대 500'),
+    offset: z.number().int().min(0).optional().describe('건너뛸 항목 수. 기본 0'),
+  }, (store, { regulation_id, edition_id, limit = 300, offset = 0 }) => {
+    const { edition } = editionOf(store, regulation_id, edition_id);
+    if (!edition) return unavailable();
+    const { rows, ...summary } = outline(store.passagesForEdition(edition.edition_id));
+    const page = rows.slice(offset, offset + limit);
+    const next = offset + page.length;
+    return { status: 'ok', regulation_id, ...brief(edition), document_type: edition.document_type, ...summary,
+      total: rows.length, next_offset: next < rows.length ? next : null, rows: page };
+  });
+
+  tool('compare_regulation_editions', '규정 판본 비교', '같은 규정의 두 보유 판본을 조문 단위로 맞대어 무엇이 달라졌는지 알려 줍니다. "개정으로 무엇이 바뀌었나", "개정 전후 제N조"를 물을 때 호출합니다. ' +
+    'from_edition_id(이전)와 to_edition_id(이후)는 get_regulation_history의 edition_id입니다. 둘 다 생략하면 현재 등록된 판본과 그 직전에 수신한 판본을 비교합니다. ' +
+    'article을 생략하면 변경 목록만 줍니다: changes의 각 항목은 key(조문 번호 또는 별표·서식 제목), change(added=새로 생김, removed=없어짐, changed=문구가 달라짐), 양쪽 passage_id입니다. 공백만 다른 것은 변경으로 세지 않습니다. ' +
+    'article에 "제12조"처럼 번호를 넣으면 그 조문의 양쪽 본문(before_text, after_text)을 함께 줍니다. 본문이 길어 truncated가 true이면 각 passage_id로 get_regulation_passage를 호출해 전체를 읽습니다. ' +
+    '이 비교는 보유 판본의 문구 차이일 뿐이며, 조문 번호가 바뀐 이동은 삭제와 신설로 보입니다. 개정 취지와 시행일·경과조치는 부칙과 원문에서 확인합니다. ' +
+    'status: ok=비교함. not_comparable=보유 판본이 하나뿐이거나 같은 판본을 지정함. not_found=규정이나 판본 ID를 열람할 수 없음.', {
+    regulation_id: regulationId,
+    from_edition_id: editionId.optional().describe('이전 판본 ID. 생략하면 이후 판본 직전에 수신한 판본'),
+    to_edition_id: editionId.optional().describe('이후 판본 ID. 생략하면 현재 등록된 판본'),
+    article: z.string().trim().min(2).max(40).optional().describe('본문까지 비교할 조문 번호. 예: 제12조, 제10조의2'),
+    max_chars: z.number().int().min(200).max(20000).optional().describe('article 지정 시 한쪽 본문의 최대 글자 수. 기본 6000'),
+  }, (store, { regulation_id, from_edition_id, to_edition_id, article, max_chars = 6000 }) => {
+    const { editions, registered } = editionOf(store, regulation_id);
+    if (!editions.length) return unavailable();
+    const find = editionId => editions.find(d => d.edition_id === editionId);
+    const to = to_edition_id ? find(to_edition_id) : registered ?? editions[0];
+    if (!to || (from_edition_id && !find(from_edition_id))) return unavailable();
+    const order = doc => (doc.received_on ?? '') + '|' + (revisionDate(doc) ?? '');
+    const from = from_edition_id ? find(from_edition_id)
+      : editions.filter(d => d.edition_id !== to.edition_id).sort((a, b) => order(b).localeCompare(order(a)))
+        .find(d => order(d) <= order(to)) ?? editions.find(d => d.edition_id !== to.edition_id);
+    if (!from || from.edition_id === to.edition_id)
+      return { status: 'not_comparable', regulation_id, message: '비교할 다른 보유 판본이 없습니다. get_regulation_history로 보유 판본을 확인하세요.' };
+    const rows = compareEditions(store.passagesForEdition(from.edition_id), store.passagesForEdition(to.edition_id));
+    const side = p => p && { passage_id: p.id, heading: p.heading, requires_original_review: p.requires_original_review === true };
+    const base = { status: 'ok', regulation_id, from: brief(from), to: brief(to),
+      counts: Object.fromEntries(['added', 'removed', 'changed', 'unchanged'].map(kind => [kind, rows.filter(r => r.change === kind).length])) };
+    const note = '보유 판본의 문구 차이입니다. 조문 번호가 바뀐 이동은 삭제와 신설로 보일 수 있고, 개정 취지와 시행일·경과조치는 부칙과 원문에서 확인해야 합니다.';
+    if (article) {
+      const wanted = passageKey({ article, heading: article, section_type: 'article' });
+      const matches = rows.filter(r => r.key === wanted);
+      if (!matches.length) return { ...base, article: wanted, matches: [], message: '두 판본 어디에도 ' + wanted + '가 없습니다. article을 빼고 호출해 변경 목록을 확인하세요.' };
+      return { ...base, article: wanted, message: note, matches: matches.map(r => ({
+        change: r.change, before: side(r.before), after: side(r.after),
+        before_text: r.before ? cut(r.before.text, max_chars) : null, after_text: r.after ? cut(r.after.text, max_chars) : null })) };
+    }
+    return { ...base, message: note, changes: rows.filter(r => r.change !== 'unchanged')
+      .map(r => ({ key: r.key, change: r.change, before: side(r.before), after: side(r.after) })) };
+  });
+
+  tool('get_regulation_law_references', '규정이 인용한 법령', '한 규정의 한 판본 본문에서 이름으로 인용한 법령(예: 「공공기관의 운영에 관한 법률」 제26조)을 뽑아, 법령명·인용한 조문 번호·인용한 위치(근거 ID)를 반환합니다. ' +
+    '"이 규정의 근거 법령", "상위 법령과 맞는지"를 물을 때 호출합니다. 이 서버는 법령 본문을 갖고 있지 않으므로, 조문 내용이나 현행 여부는 법령 조회 도구(예: korean-law의 search_law, get_law_text)가 연결되어 있으면 그 도구로 확인하고, 없으면 기억으로 조문을 옮겨 적지 말고 국가법령정보센터 확인이 필요하다고 알립니다. 법령 조회 도구에는 규정 본문이나 개인정보를 넣지 말고 법령명과 조문 번호만 넣습니다. ' +
+    'kind 읽는 법: statute=법·시행령·시행규칙 등 법령으로 보이는 이름. internal=다른 원내 규정·지침으로 보이는 이름. other=낫표 안에 있지만 종류를 알 수 없는 이름. ' +
+    '문구에서 기계적으로 뽑은 것이라 빠지거나 잘못 잡힌 것이 있을 수 있습니다. "같은 법", "동법"처럼 이름을 되풀이하지 않은 인용과 낫표 없이 조문 번호도 없는 언급은 잡지 않습니다. 정확한 문맥은 locations의 passage_id로 본문을 열어 확인합니다.', {
+    regulation_id: regulationId, edition_id: editionId.optional(),
+  }, (store, { regulation_id, edition_id }) => {
+    const { edition } = editionOf(store, regulation_id, edition_id);
+    if (!edition) return unavailable();
+    const titles = store.registered.flatMap(d => [d.title, ...(d.aliases ?? [])]);
+    const laws = citedLaws(store.passagesForEdition(edition.edition_id), titles);
+    return { status: 'ok', regulation_id, ...brief(edition), total: laws.length,
+      references: laws.map(law => ({ name: law.name, kind: law.kind, articles: law.articles, location_count: law.passages.length,
+        locations: law.passages.slice(0, 20).map(p => ({ passage_id: p.id, heading: p.heading })) })),
+      message: laws.length ? '본문 문구에서 뽑은 인용 목록입니다. 법령의 조문 내용과 현행 여부는 이 서버에서 확인할 수 없습니다.'
+        : '이 판본 본문에서 이름으로 인용한 법령을 찾지 못했습니다. 인용이 없다는 뜻은 아닙니다.' };
+  });
+
+  tool('list_recent_revisions', '최근 개정 규정', '열람할 수 있는 규정의 보유 판본을 개정일(없으면 수신일) 최근 순으로 나열합니다. "최근에 바뀐 규정", "올해 개정된 규정"을 물을 때 호출합니다. ' +
+    'since에 날짜를 넣으면 그날 이후 것만 줍니다. revised_on은 등록부의 개정일이고 없으면 수신일이며, 어느 쪽인지는 revised_on_basis(amended_on, received_on, effective_on)에 있습니다. ' +
+    '등록부에 기록된 날짜만 보므로, 아직 등록하지 않은 개정은 나오지 않습니다. 무엇이 바뀌었는지는 compare_regulation_editions로 확인합니다.', {
+    since: z.iso.date().optional().describe('이 날짜(YYYY-MM-DD) 이후 개정·수신된 판본만. 생략하면 전체에서 최근 순'),
+    limit: z.number().int().min(1).max(100).optional().describe('결과 수. 기본 20, 최대 100'),
+  }, (store, { since, limit = 20 }) => {
+    const registered = new Set(store.registered.map(d => d.edition_id));
+    const rows = recentRevisions(store.history, since);
+    return { status: 'ok', version: store.version, total: rows.length, revisions: rows.slice(0, limit).map(({ doc, date }) => ({
+      regulation_id: doc.id, ...brief(doc), document_type: doc.document_type, revised_on: date,
+      revised_on_basis: doc.amended_on ? 'amended_on' : doc.received_on ? 'received_on' : 'effective_on',
+      is_registered_edition: registered.has(doc.edition_id) })) };
+  });
+
+  tool('get_corpus_overview', '수록 현황', '이 사용자가 열람할 수 있는 자료의 규모를 요약합니다: 색인 버전, 규정 수와 종류별·등록 상태별 건수, 보유 판본 수, 근거(조문·표·서식) 수, 원본 대조가 필요한 근거 수, 보유 예산연도, 가장 오래된·최근 개정일. ' +
+    '답변 전에 자료 범위를 가늠하거나, 사용자가 무엇이 수록되어 있는지 물을 때 호출합니다. 열람 범위 밖의 규정은 건수에 들어가지 않습니다. passage_count와 그 아래 건수는 기본 검색 대상(searchable_count건)의 것입니다.', {},
+  store => ({ status: 'ok', ...overview(store) }));
   return server;
 }

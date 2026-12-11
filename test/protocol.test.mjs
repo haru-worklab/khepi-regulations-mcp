@@ -287,6 +287,33 @@ describe('합성 자료의 실제 stdio 예외 검수', () => {
     assert.equal((await fetch(old.original_url, { method: 'HEAD' })).status, 200);
   });
 
+  it('새 도구 · 실제 저장소에서 목차, 판본 비교, 인용 법령, 최근 개정, 수록 현황을 돌려준다', async () => {
+    const regulation_id = ids.get('기한규정');
+    const outline = await call('get_regulation_outline', { regulation_id });
+    assert.equal(outline.status, 'ok');
+    assert.ok(outline.rows.length >= 1 && outline.rows.every(row => row.passage_id && row.key));
+    assert.equal((await detail({ edition_id: outline.edition_id, passage_id: outline.rows[0].passage_id })).status, 'ok');
+    const diff = await call('compare_regulation_editions', { regulation_id, article: '제1조' });
+    assert.equal(diff.status, 'ok');
+    assert.equal(diff.from.edition_id, oldEdition);
+    assert.equal(diff.matches[0].change, 'changed');
+    assert.equal(diff.matches[0].before_text.text, '오래된 타이머 표식');
+    assert.notEqual(diff.matches[0].after_text.text, diff.matches[0].before_text.text);
+    assert.equal((await call('get_regulation_law_references', { regulation_id })).status, 'ok');
+    const recent = await call('list_recent_revisions', { limit: 100 });
+    assert.ok(recent.revisions.some(row => row.edition_id === oldEdition && !row.is_registered_edition));
+    const summary = await call('get_corpus_overview');
+    assert.equal(summary.regulation_count, (await call('list_regulations')).total);
+    // A regulation outside the access list is as absent here as everywhere else.
+    await allow(visible.filter(name => name !== '기한규정'));
+    try {
+      for (const name of ['get_regulation_outline', 'compare_regulation_editions', 'get_regulation_law_references'])
+        assert.equal((await call(name, { regulation_id })).status, 'not_found', name);
+      assert.ok(!(await call('list_recent_revisions', { limit: 100 })).revisions.some(row => row.regulation_id === regulation_id));
+      assert.equal((await call('get_corpus_overview')).regulation_count, summary.regulation_count - 1);
+    } finally { await allow(visible); }
+  });
+
   it('입력 검증 · 정의되지 않은 입력값과 범위를 넘는 값은 검증 오류로 거부한다', async () => {
     for (const [name, args] of [
       ['list_regulations', { unknown: true }], ['list_regulations', { limit: 501 }],
