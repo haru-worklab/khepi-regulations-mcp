@@ -57,7 +57,8 @@ async function call(client, name, args = {}) {
   return JSON.parse(result.content.find(part => part.type === 'text').text);
 }
 
-const names = ['list_regulations', 'search_regulations', 'get_regulation_passage', 'get_regulation_history'];
+const names = ['list_regulations', 'search_regulations', 'get_regulation_passage', 'get_regulation_history',
+  'get_regulation_outline', 'compare_regulation_editions', 'get_regulation_law_references', 'list_recent_revisions', 'get_corpus_overview'];
 const localEntry = fileURLToPath(new URL('./start.mjs', import.meta.url));
 const otherEntry = values['public-mcp'] ? path.resolve(values['public-mcp']) :
   fileURLToPath(new URL('../mobile-health-guidelines-mcp/start.mjs', import.meta.url));
@@ -85,7 +86,7 @@ try {
     assert.equal(digest(new Uint8Array(await response.arrayBuffer())), doc.sha256);
     return data;
   };
-  await check('도구 4종과 읽기 전용 선언', async () => {
+  await check('도구 9종과 읽기 전용 선언', async () => {
     const { tools } = await regs.listTools();
     assert.deepEqual(tools.map(tool => tool.name).sort(), [...names].sort());
     assert.ok(tools.every(tool => tool.annotations?.readOnlyHint));

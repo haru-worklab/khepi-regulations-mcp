@@ -302,7 +302,9 @@ function lookup(store, args, mode) {
   if (regulation_id && !selected) return result('not_found', '열람 가능한 규정을 찾지 못했습니다.');
   const named = [...new Map(explicitDocuments(catalog, q).map(match => [match.doc.id, match.doc])).values()];
   if (named.length > 1 || (selected && named.length && named[0].id !== selected.id))
-    return needs('조회하려는 규정 한 건을 지정하세요.');
+    return { ...needs('조회하려는 규정 한 건을 지정하세요. 질문에 해당하는 규정은 candidates에 있습니다.'),
+      candidates: [...new Map([selected, ...named].filter(Boolean).map(doc => [doc.id, doc])).values()]
+        .map(doc => ({ regulation_id: doc.id, title: doc.title, document_type: doc.document_type })) };
   const target = selected ?? named[0];
   const otherCorpus = () => result('out_of_scope', '보건소 사업지침 자료는 해당 지침검색 MCP에서 확인하세요.');
   if (!target && isProgramQuery(q)) return otherCorpus();
