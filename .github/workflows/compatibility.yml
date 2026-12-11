@@ -1,5 +1,10 @@
 name: Desktop compatibility
-on: [push, workflow_dispatch]
+# main에 반영된 커밋과 모든 PR을 검사한다. PR 브랜치의 푸시는 pull_request로만 실행한다.
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
 permissions:
   contents: read
 # 같은 브랜치에 연속으로 푸시하면 앞선 실행을 취소하고 마지막 커밋만 검사한다.
@@ -12,22 +17,22 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-latest, windows-latest]
+        os: [ubuntu-latest, macos-latest, windows-latest]
+        # package.json의 engines가 허용하는 가장 낮은 버전과 현재 버전.
+        node: ['22.13', '24']
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
         with:
-          node-version: '24'
+          node-version: ${{ matrix.node }}
       - uses: actions/setup-python@v7
         with:
           python-version: '3.12'
       - run: npm ci
-      - name: Prepare and import an original
-        run: node --test --test-timeout=90000 test/prepare.test.mjs
-      - name: Search and download
-        run: node --test --test-timeout=90000 test/search.test.mjs test/reader.test.mjs
-      - name: Store permissions and revisions
-        run: node --test --test-timeout=120000 test/store.test.mjs
-      - name: MCP client over stdio
-        run: node --test --test-timeout=150000 test/protocol.test.mjs
+      - name: Known vulnerabilities in dependencies
+        run: npm audit --audit-level=high
+      # 따옴표로 묶은 패턴은 bash와 PowerShell이 건드리지 않고 Node가 직접 펼치므로
+      # test/에 새로 추가한 시험 파일도 이 단계에서 함께 실행된다. 파일은 하나씩 차례로 실행한다.
+      - name: All tests
+        run: node --test --test-concurrency=1 --test-timeout=150000 "test/*.test.mjs"

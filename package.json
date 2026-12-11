@@ -1,6 +1,6 @@
 {
   "name": "khepi-regulations-mcp",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "private": true,
   "type": "module",
   "description": "한국건강증진개발원 원내규정 로컬 검색 MCP",
@@ -12,9 +12,9 @@
     "test": "node --test test/*.test.mjs",
     "qa:local": "node qa-local.mjs"
   },
-  "files": ["*.mjs", "test/", "prepare_update.py", "windows-acl.ps1", "README.md"],
+  "files": ["*.mjs", "test/", "prepare_update.py", "windows-acl.ps1", "README.md", "CHANGELOG.md"],
   "dependencies": {
-    "@modelcontextprotocol/sdk": "1.30.0",
-    "zod": "4.6.5"
+    "@modelcontextprotocol/sdk": "1.32.2",
+    "zod": "4.6.7"
   }
 }

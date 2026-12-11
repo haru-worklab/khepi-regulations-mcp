@@ -10,3 +10,10 @@ access.json
 *.hwpx
 __pycache__/
 *.pyc
+# README 절차를 따라 만든 작업 파일(색인, 메타데이터, 대조 TXT)에는 규정 본문이 들어간다.
+work/
+*.index.json
+index*.json
+*색인*.json
+meta*.json
+*.txt
